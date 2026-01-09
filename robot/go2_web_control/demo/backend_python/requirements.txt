@@ -1,0 +1,10 @@
+# Go2 Web Control Demo - Python 依赖
+
+# Web 框架
+fastapi==0.109.0
+uvicorn[standard]==0.27.0
+websockets==12.0
+pydantic==2.5.3
+
+# Unitree SDK (在 WSL2 Ubuntu 中安装)
+unitree_sdk2py
