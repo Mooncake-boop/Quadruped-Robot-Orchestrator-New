@@ -159,8 +159,12 @@
             <!-- 状态栏 -->
             <div class="status-bar">
                 <div class="status-item">
+                    <span class="status-dot" :class="wsConnected ? 'connected' : 'disconnected'"></span>
+                    <span>服务器: {{ wsConnected ? serverIp : '未连接' }}</span>
+                </div>
+                <div class="status-item">
                     <span class="status-dot" :class="status.connected ? 'connected' : 'disconnected'"></span>
-                    <span>{{ status.connected ? '已连接' : '未连接' }}</span>
+                    <span>机器人: {{ status.connected ? robotIp : '未连接' }}</span>
                 </div>
                 <div class="status-item" v-if="status.connected">
                     <span>🔋 {{ status.battery }}%</span>
@@ -168,7 +172,7 @@
                 <div class="status-item" v-if="status.connected">
                     <span class="mode-badge">{{ status.mode }}</span>
                 </div>
-                <div class="status-item">
+                <div class="status-item" v-if="wsConnected">
                     <span>{{ status.sdk_available ? '🟢 SDK' : '🟡 模拟' }}</span>
                 </div>
             </div>
@@ -176,26 +180,50 @@
             <!-- 连接控制 -->
             <div class="card">
                 <div class="card-title">连接设置</div>
-                <div class="connect-section">
+                <div class="connect-section" style="flex-wrap: wrap;">
                     <input 
-                        v-model="robotIp" 
-                        placeholder="机器人 IP 地址"
-                        :disabled="status.connected"
+                        v-model="serverIp" 
+                        placeholder="后端服务器 IP (如: 192.168.123.18)"
+                        :disabled="wsConnected"
+                        style="flex: 1; min-width: 200px;"
                     >
                     <button 
-                        v-if="!status.connected"
+                        v-if="!wsConnected"
                         class="btn btn-primary" 
-                        @click="connect"
-                        :disabled="connecting"
+                        @click="connectWebSocket"
+                        :disabled="wsConnecting"
                     >
-                        {{ connecting ? '连接中...' : '连接' }}
+                        {{ wsConnecting ? '连接中...' : '连接服务器' }}
                     </button>
                     <button 
                         v-else
                         class="btn btn-danger" 
+                        @click="disconnectWebSocket"
+                    >
+                        断开服务器
+                    </button>
+                </div>
+                <div class="connect-section" style="margin-top: 12px;" v-if="wsConnected">
+                    <input 
+                        v-model="robotIp" 
+                        placeholder="机器人 IP 地址 (如: 192.168.123.161)"
+                        :disabled="status.connected"
+                        style="flex: 1;"
+                    >
+                    <button 
+                        v-if="!status.connected"
+                        class="btn btn-success" 
+                        @click="connect"
+                        :disabled="connecting"
+                    >
+                        {{ connecting ? '连接中...' : '连接机器人' }}
+                    </button>
+                    <button 
+                        v-else
+                        class="btn btn-warning" 
                         @click="disconnect"
                     >
-                        断开
+                        断开机器人
                     </button>
                 </div>
             </div>
@@ -269,8 +297,11 @@
 
         createApp({
             setup() {
-                const robotIp = ref('192.168.123.161');
+                const serverIp = ref(localStorage.getItem('serverIp') || '192.168.123.18');
+                const robotIp = ref(localStorage.getItem('robotIp') || '192.168.123.161');
                 const connecting = ref(false);
+                const wsConnecting = ref(false);
+                const wsConnected = ref(false);
                 const ws = ref(null);
                 const logArea = ref(null);
                 
@@ -303,48 +334,77 @@
                 };
 
                 const connectWebSocket = () => {
-                    // 后端服务器地址（运行在机器人上）
-                    const serverIp = '192.168.123.18';
-                    const wsUrl = `ws://${serverIp}:8080/ws/robot`;
+                    if (ws.value && ws.value.readyState === WebSocket.OPEN) {
+                        addLog('WebSocket 已连接', 'info');
+                        return;
+                    }
+                    
+                    wsConnecting.value = true;
+                    // 保存服务器 IP 到本地存储
+                    localStorage.setItem('serverIp', serverIp.value);
+                    
+                    const wsUrl = `ws://${serverIp.value}:8080/ws/robot`;
                     addLog(`连接 WebSocket: ${wsUrl}`);
                     
-                    ws.value = new WebSocket(wsUrl);
-                    
-                    ws.value.onopen = () => {
-                        addLog('WebSocket 已连接', 'success');
-                    };
-                    
-                    ws.value.onmessage = (event) => {
-                        const data = JSON.parse(event.data);
+                    try {
+                        ws.value = new WebSocket(wsUrl);
                         
-                        if (data.type === 'status') {
-                            Object.assign(status, data.data);
-                        } else if (data.type === 'response') {
-                            if (data.success) {
-                                addLog(`${data.action} 执行成功`, 'success');
-                            } else {
-                                addLog(`${data.action} 执行失败: ${data.error}`, 'error');
+                        ws.value.onopen = () => {
+                            addLog('WebSocket 已连接', 'success');
+                            wsConnected.value = true;
+                            wsConnecting.value = false;
+                        };
+                        
+                        ws.value.onmessage = (event) => {
+                            const data = JSON.parse(event.data);
+                            
+                            if (data.type === 'status') {
+                                Object.assign(status, data.data);
+                            } else if (data.type === 'response') {
+                                if (data.success) {
+                                    addLog(`${data.action} 执行成功`, 'success');
+                                } else {
+                                    addLog(`${data.action} 执行失败: ${data.error}`, 'error');
+                                }
                             }
-                        }
-                    };
-                    
-                    ws.value.onclose = () => {
-                        addLog('WebSocket 已断开', 'error');
-                        status.connected = false;
-                    };
-                    
-                    ws.value.onerror = (error) => {
-                        addLog('WebSocket 错误', 'error');
-                    };
+                        };
+                        
+                        ws.value.onclose = () => {
+                            addLog('WebSocket 已断开', 'error');
+                            wsConnected.value = false;
+                            wsConnecting.value = false;
+                            status.connected = false;
+                        };
+                        
+                        ws.value.onerror = (error) => {
+                            addLog('WebSocket 连接错误，请检查服务器地址', 'error');
+                            wsConnecting.value = false;
+                        };
+                    } catch (e) {
+                        addLog(`连接失败: ${e.message}`, 'error');
+                        wsConnecting.value = false;
+                    }
+                };
+
+                const disconnectWebSocket = () => {
+                    if (ws.value) {
+                        ws.value.close();
+                        ws.value = null;
+                    }
+                    wsConnected.value = false;
+                    status.connected = false;
+                    addLog('已断开服务器连接');
                 };
 
                 const connect = () => {
                     if (!ws.value || ws.value.readyState !== WebSocket.OPEN) {
-                        addLog('WebSocket 未连接，请刷新页面', 'error');
+                        addLog('请先连接服务器', 'error');
                         return;
                     }
                     
                     connecting.value = true;
+                    // 保存机器人 IP 到本地存储
+                    localStorage.setItem('robotIp', robotIp.value);
                     addLog(`正在连接机器人: ${robotIp.value}`);
                     
                     ws.value.send(JSON.stringify({
@@ -375,8 +435,7 @@
                 };
 
                 onMounted(() => {
-                    addLog('页面加载完成');
-                    connectWebSocket();
+                    addLog('页面加载完成，请输入服务器地址并连接');
                 });
 
                 onUnmounted(() => {
@@ -386,11 +445,16 @@
                 });
 
                 return {
+                    serverIp,
                     robotIp,
                     connecting,
+                    wsConnecting,
+                    wsConnected,
                     status,
                     logs,
                     logArea,
+                    connectWebSocket,
+                    disconnectWebSocket,
                     connect,
                     disconnect,
                     sendAction

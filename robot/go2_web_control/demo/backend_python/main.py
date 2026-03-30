@@ -45,14 +45,24 @@ app.add_middleware(
 class RobotController:
     def __init__(self):
         self.connected = False
-        self.robot_ip = "192.168.123.161"
+        self.robot_ip = ""
         self.mode = "disconnected"
         self.battery = 0
         self.sport_client = None
         self.last_error = ""
+        self.channel_initialized = False
     
-    async def connect(self, ip: str = "192.168.123.161") -> bool:
+    async def connect(self, ip: str) -> bool:
         """连接机器人"""
+        if not ip:
+            self.last_error = "请提供机器人 IP 地址"
+            return False
+        
+        # 如果已连接到其他机器人，先断开
+        if self.connected and self.robot_ip != ip:
+            logger.info(f"切换机器人: {self.robot_ip} -> {ip}")
+            self.disconnect()
+        
         self.robot_ip = ip
         logger.info(f"正在连接机器人: {ip}")
         
@@ -62,20 +72,26 @@ class RobotController:
             self.connected = True
             self.mode = "idle"
             self.battery = 85
-            logger.info("[模拟] 连接成功")
+            logger.info(f"[模拟] 连接成功: {ip}")
             return True
         
         try:
-            # 真实 SDK 连接 - 在机器人内部运行时使用
-            ChannelFactortyInitialize(0, "lo")  # 本地回环接口
+            # 真实 SDK 连接 - 远程模式
+            # 使用 DDS 域 ID 0，通过网络连接机器人
+            if not self.channel_initialized:
+                # 不指定网络接口，让 SDK 自动发现
+                ChannelFactortyInitialize(0)
+                self.channel_initialized = True
+                logger.info("DDS 通道初始化完成")
+            
             self.sport_client = SportClient()
-            self.sport_client.SetTimeout(5.0)
+            self.sport_client.SetTimeout(10.0)
             self.sport_client.Init()
             
             self.connected = True
             self.mode = "idle"
             self.battery = 85
-            logger.info("SDK 连接成功")
+            logger.info(f"SDK 连接成功: {ip}")
             return True
         except Exception as e:
             self.last_error = str(e)
@@ -84,9 +100,10 @@ class RobotController:
     
     def disconnect(self):
         """断开连接"""
-        logger.info("断开连接")
+        logger.info(f"断开连接: {self.robot_ip}")
         self.connected = False
         self.mode = "disconnected"
+        self.robot_ip = ""
         self.sport_client = None
     
     async def stand_up(self) -> bool:
@@ -298,7 +315,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
 # ============== REST API 端点 ==============
 class ConnectRequest(BaseModel):
-    ip: str = "192.168.123.161"
+    ip: str
 
 class ActionRequest(BaseModel):
     action: str

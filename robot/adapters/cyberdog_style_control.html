@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberDog 控制中心</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+            background: #f5f5f5;
+            min-height: 100vh;
+            color: #333;
+        }
+        
+        /* 顶部导航栏 */
+        .navbar {
+            background: linear-gradient(135deg, #ff6b35 0%, #ff8c42 100%);
+            color: #fff;
+            padding: 16px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .navbar-title { font-size: 20px; font-weight: 600; }
+        .navbar-status { font-size: 13px; opacity: 0.9; }
+        
+        /* 机器人状态卡片 */
+        .status-card {
+            background: #fff;
+            margin: 16px;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+        }
+        .status-header {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+        .robot-avatar {
+            width: 60px;
+            height: 60px;
+            background: linear-gradient(135deg, #ff6b35 0%, #ff8c42 100%);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+        }
+        .robot-info h3 { font-size: 18px; margin-bottom: 4px; }
+        .robot-info p { font-size: 13px; color: #999; }
+        
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }
+        .status-item {
+            text-align: center;
+            padding: 12px;
+            background: #f8f8f8;
+            border-radius: 12px;
+        }
+        .status-item .value { font-size: 20px; font-weight: 600; color: #ff6b35; }
+        .status-item .label { font-size: 12px; color: #999; margin-top: 4px; }
+        
+        /* 控制面板 */
+        .control-section {
+            background: #fff;
+            margin: 16px;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+        }
+        .section-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 16px;
+            color: #333;
+        }
+        
+        /* 基础动作按钮 */
+        .action-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }
+        .action-btn {
+            background: linear-gradient(135deg, #fff 0%, #f8f8f8 100%);
+            border: 1px solid #e0e0e0;
+            border-radius: 12px;
+            padding: 20px 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .action-btn:active {
+            transform: scale(0.95);
+            background: linear-gradient(135deg, #f0f0f0 0%, #e8e8e8 100%);
+        }
+        .action-btn .icon { font-size: 32px; }
+        .action-btn .text { font-size: 13px; color: #666; }
+        
+        /* 方向控制 */
+        .direction-control {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            max-width: 280px;
+            margin: 0 auto;
+        }
+        .dir-btn {
+            background: linear-gradient(135deg, #fff 0%, #f8f8f8 100%);
+            border: 1px solid #e0e0e0;
+            border-radius: 12px;
+            padding: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .dir-btn:active {
+            transform: scale(0.95);
+            background: linear-gradient(135deg, #ff6b35 0%, #ff8c42 100%);
+            color: #fff;
+        }
+        .dir-btn.center {
+            background: linear-gradient(135deg, #ff6b35 0%, #ff8c42 100%);
+            color: #fff;
+            font-size: 16px;
+        }
+        
+        /* 特技动作 */
+        .trick-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .trick-btn {
+            background: #fff;
+            border: 1px solid #e0e0e0;
+            border-radius: 12px;
+            padding: 16px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .trick-btn:active {
+            background: #f8f8f8;
+            transform: scale(0.98);
+        }
+        .trick-btn .icon { font-size: 28px; }
+        .trick-btn .info { flex: 1; }
+        .trick-btn .name { font-size: 15px; font-weight: 500; }
+        .trick-btn .desc { font-size: 12px; color: #999; margin-top: 2px; }
+        .trick-btn .arrow { font-size: 18px; color: #ccc; }
+        
+        /* 紧急停止按钮 */
+        .emergency-btn {
+            background: linear-gradient(135deg, #ff4444 0%, #cc0000 100%);
+            color: #fff;
+            border: none;
+            border-radius: 16px;
+            padding: 20px;
+            font-size: 18px;
+            font-weight: 600;
+            width: 100%;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(255,68,68,0.3);
+            transition: all 0.2s;
+        }
+        .emergency-btn:active {
+            transform: scale(0.95);
+            box-shadow: 0 2px 8px rgba(255,68,68,0.3);
+        }
+        
+        /* 连接按钮 */
+        .connect-btn {
+            background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%);
+            color: #fff;
+            border: none;
+            border-radius: 12px;
+            padding: 16px;
+            font-size: 16px;
+            font-weight: 600;
+            width: 100%;
+            cursor: pointer;
+            margin-bottom: 16px;
+        }
+        .connect-btn.connected {
+            background: linear-gradient(135deg, #ff6b35 0%, #ff8c42 100%);
+        }
+        
+        /* 隐藏未连接时的控制 */
+        .controls-container { display: none; }
+        .controls-container.active { display: block; }
+    </style>
+</head>
+<body>
+    <!-- 顶部导航 -->
+    <div class="navbar">
+        <div>
+            <div class="navbar-title">CyberDog 控制中心</div>
+            <div class="navbar-status" id="navStatus">未连接</div>
+        </div>
+        <div style="font-size: 28px;">🐺</div>
+    </div>
+    
+    <!-- 连接设置 -->
+    <div class="status-card">
+        <button class="connect-btn" id="connectBtn" onclick="toggleConnection()">
+            连接机器人
+        </button>
+        <button class="connect-btn" style="background: linear-gradient(135deg, #2196F3 0%, #1976D2 100%); margin-top: 10px;" onclick="demoMode()">
+            演示模式（预览界面）
+        </button>
+    </div>
+    
+    <!-- 控制面板容器 -->
+    <div class="controls-container" id="controlsContainer">
+        <!-- 机器人状态 -->
+        <div class="status-card">
+            <div class="status-header">
+                <div class="robot-avatar">🐺</div>
+                <div class="robot-info">
+                    <h3>CyberDog 2</h3>
+                    <p>小米铁蛋 · 已连接</p>
+                </div>
+            </div>
+            <div class="status-grid">
+                <div class="status-item">
+                    <div class="value">85%</div>
+                    <div class="label">电量</div>
+                </div>
+                <div class="status-item">
+                    <div class="value">正常</div>
+                    <div class="label">状态</div>
+                </div>
+                <div class="status-item">
+                    <div class="value">良好</div>
+                    <div class="label">信号</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 基础动作 -->
+        <div class="control-section">
+            <div class="section-title">基础动作</div>
+            <div class="action-grid">
+                <div class="action-btn" onclick="sendAction('stand')">
+                    <div class="icon">🦮</div>
+                    <div class="text">站立</div>
+                </div>
+                <div class="action-btn" onclick="sendAction('lie_down')">
+                    <div class="icon">🐕</div>
+                    <div class="text">趴下</div>
+                </div>
+                <div class="action-btn" onclick="sendAction('sit')">
+                    <div class="icon">🦴</div>
+                    <div class="text">坐下</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 方向控制 -->
+        <div class="control-section">
+            <div class="section-title">方向控制</div>
+            <div class="direction-control">
+                <div></div>
+                <div class="dir-btn" onclick="sendMove('forward')">↑</div>
+                <div></div>
+                <div class="dir-btn" onclick="sendMove('left')">←</div>
+                <div class="dir-btn center">停止</div>
+                <div class="dir-btn" onclick="sendMove('right')">→</div>
+                <div></div>
+                <div class="dir-btn" onclick="sendMove('backward')">↓</div>
+                <div></div>
+            </div>
+        </div>
+        
+        <!-- 特技动作 -->
+        <div class="control-section">
+            <div class="section-title">特技动作</div>
+            <div class="trick-list">
+                <div class="trick-btn" onclick="sendTrick('backflip')">
+                    <div class="icon">🤸</div>
+                    <div class="info">
+                        <div class="name">后空翻</div>
+                        <div class="desc">需要足够空间</div>
+                    </div>
+                    <div class="arrow">›</div>
+                </div>
+                <div class="trick-btn" onclick="sendTrick('twolegstand')">
+                    <div class="icon">🦘</div>
+                    <div class="info">
+                        <div class="name">两腿站立</div>
+                        <div class="desc">保持平衡</div>
+                    </div>
+                    <div class="arrow">›</div>
+                </div>
+                <div class="trick-btn" onclick="sendTrick('rollover')">
+                    <div class="icon">🔄</div>
+                    <div class="info">
+                        <div class="name">翻滚</div>
+                        <div class="desc">地面翻滚动作</div>
+                    </div>
+                    <div class="arrow">›</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 紧急停止 -->
+        <div class="control-section">
+            <button class="emergency-btn" onclick="emergencyStop()">
+                🛑 紧急停止
+            </button>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        let connected = false;
+        
+        const ROBOT_IP = '192.168.44.1';
+        const ROBOT_PORT = 8080;
+        
+        function toggleConnection() {
+            if (connected) {
+                disconnect();
+            } else {
+                connect();
+            }
+        }
+        
+        function connect() {
+            const url = 'ws://' + ROBOT_IP + ':' + ROBOT_PORT;
+            console.log('连接:', url);
+            
+            ws = new WebSocket(url);
+            
+            ws.onopen = function() {
+                console.log('WebSocket 已连接');
+                ws.send(JSON.stringify({ action: 'connect' }));
+            };
+            
+            ws.onmessage = function(e) {
+                const data = JSON.parse(e.data);
+                if (data.success && data.message && data.message.indexOf('已连接') >= 0) {
+                    setConnected(true);
+                }
+            };
+            
+            ws.onclose = function() {
+                setConnected(false);
+            };
+        }
+        
+        function disconnect() {
+            if (ws) {
+                ws.send(JSON.stringify({ action: 'disconnect' }));
+                ws.close();
+            }
+            setConnected(false);
+        }
+        
+        function setConnected(state) {
+            connected = state;
+            const btn = document.getElementById('connectBtn');
+            const nav = document.getElementById('navStatus');
+            const controls = document.getElementById('controlsContainer');
+            
+            if (state) {
+                btn.textContent = '断开连接';
+                btn.className = 'connect-btn connected';
+                nav.textContent = '已连接';
+                controls.className = 'controls-container active';
+            } else {
+                btn.textContent = '连接机器人';
+                btn.className = 'connect-btn';
+                nav.textContent = '未连接';
+                controls.className = 'controls-container';
+            }
+        }
+        
+        function sendAction(action) {
+            if (!ws || !connected) return;
+            console.log('动作:', action);
+            ws.send(JSON.stringify({ action: 'execute', command: action }));
+        }
+        
+        function sendMove(direction) {
+            console.log('移动:', direction);
+            // 移动控制待实现
+        }
+        
+        function sendTrick(trick) {
+            if (!ws || !connected) return;
+            console.log('特技:', trick);
+            ws.send(JSON.stringify({ action: 'execute', command: trick }));
+        }
+        
+        function emergencyStop() {
+            if (!ws || !connected) return;
+            ws.send(JSON.stringify({ action: 'execute', command: 'estop' }));
+        }
+        
+        function demoMode() {
+            // 演示模式：不连接机器人，直接显示界面
+            setConnected(true);
+            document.getElementById('navStatus').textContent = '演示模式';
+            console.log('演示模式已启用 - 所有操作仅显示，不会发送到机器人');
+        }
+    </script>
+</body>
+</html>

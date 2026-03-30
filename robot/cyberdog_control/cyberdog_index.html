@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberDog 2 控制面板</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            color: #fff;
+            padding: 20px;
+        }
+        .container { max-width: 600px; margin: 0 auto; }
+        h1 { text-align: center; margin-bottom: 30px; }
+        
+        .panel {
+            background: rgba(255,255,255,0.1);
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 20px;
+        }
+        .panel h2 { font-size: 18px; margin-bottom: 16px; }
+        
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        input {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(255,255,255,0.1);
+            color: #fff;
+            font-size: 16px;
+        }
+        input::placeholder { color: rgba(255,255,255,0.5); }
+        
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .btn-connect { background: #4CAF50; color: #fff; }
+        .btn-disconnect { background: #f44336; color: #fff; }
+        .btn-action {
+            background: rgba(255,255,255,0.15);
+            color: #fff;
+            width: 100%;
+            padding: 20px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        .btn-action:hover { background: rgba(76, 175, 80, 0.3); }
+        .btn-action .icon { font-size: 32px; }
+        .btn-action .text { font-size: 18px; }
+        
+        .btn-estop {
+            background: #f44336 !important;
+            font-weight: bold;
+        }
+        .btn-estop:hover { background: #d32f2f !important; }
+        
+        .status {
+            text-align: center;
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+        }
+        .status.connected { background: rgba(76, 175, 80, 0.3); }
+        .status.disconnected { background: rgba(244, 67, 54, 0.3); }
+        
+        #logArea {
+            background: #000;
+            border-radius: 8px;
+            padding: 16px;
+            height: 150px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 CyberDog 2 控制面板</h1>
+        
+        <!-- 连接面板 -->
+        <div class="panel">
+            <h2>连接设置</h2>
+            <div class="input-group">
+                <input type="text" id="robotIp" placeholder="机器人 IP (如 192.168.44.1)" value="192.168.44.1">
+                <input type="text" id="robotPort" placeholder="端口" value="8080" style="width:100px;flex:none;">
+            </div>
+            <div class="input-group">
+                <button class="btn-connect" id="connectBtn" onclick="connect()">连接</button>
+                <button class="btn-disconnect" id="disconnectBtn" onclick="disconnect()" style="display:none;">断开</button>
+            </div>
+            <div class="status disconnected" id="statusBar">未连接</div>
+        </div>
+        
+        <!-- 控制面板 -->
+        <div class="panel" id="controlPanel" style="display:none;">
+            <h2>动作控制</h2>
+            
+            <button class="btn-action" onclick="sendAction('stand')">
+                <span class="icon">🦮</span>
+                <span class="text">站立</span>
+            </button>
+            
+            <button class="btn-action" onclick="sendAction('getdown')">
+                <span class="icon">🐕</span>
+                <span class="text">趴下</span>
+            </button>
+            
+            <button class="btn-action btn-estop" onclick="sendAction('estop')">
+                <span class="icon">🛑</span>
+                <span class="text">紧急停止</span>
+            </button>
+        </div>
+        
+        <!-- 日志面板 -->
+        <div class="panel">
+            <h2>📋 日志</h2>
+            <div id="logArea"></div>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        
+        function log(msg, type = 'info') {
+            const logArea = document.getElementById('logArea');
+            const time = new Date().toLocaleTimeString();
+            const colors = { info: '#888', success: '#4CAF50', error: '#f44336' };
+            logArea.innerHTML += `<div style="color:${colors[type]}">[${time}] ${msg}</div>`;
+            logArea.scrollTop = logArea.scrollHeight;
+        }
+        
+        function setConnected(connected) {
+            const statusBar = document.getElementById('statusBar');
+            const connectBtn = document.getElementById('connectBtn');
+            const disconnectBtn = document.getElementById('disconnectBtn');
+            const controlPanel = document.getElementById('controlPanel');
+            
+            if (connected) {
+                statusBar.textContent = '● 已连接';
+                statusBar.className = 'status connected';
+                connectBtn.style.display = 'none';
+                disconnectBtn.style.display = 'block';
+                controlPanel.style.display = 'block';
+            } else {
+                statusBar.textContent = '未连接';
+                statusBar.className = 'status disconnected';
+                connectBtn.style.display = 'block';
+                disconnectBtn.style.display = 'none';
+                controlPanel.style.display = 'none';
+            }
+        }
+        
+        function connect() {
+            const ip = document.getElementById('robotIp').value;
+            const port = document.getElementById('robotPort').value;
+            const wsUrl = `ws://${ip}:${port}`;
+            
+            log(`正在连接 ${wsUrl}...`);
+            
+            try {
+                ws = new WebSocket(wsUrl);
+                
+                ws.onopen = function() {
+                    log('WebSocket 已连接', 'success');
+                    // 发送连接请求
+                    ws.send(JSON.stringify({ action: 'connect' }));
+                };
+                
+                ws.onmessage = function(event) {
+                    const data = JSON.parse(event.data);
+                    if (data.success) {
+                        log(data.message || '操作成功', 'success');
+                        if (data.message && data.message.includes('已连接')) {
+                            setConnected(true);
+                        }
+                    } else {
+                        log(data.error || '操作失败', 'error');
+                    }
+                };
+                
+                ws.onerror = function(error) {
+                    log('连接错误', 'error');
+                };
+                
+                ws.onclose = function() {
+                    log('连接已断开');
+                    setConnected(false);
+                };
+            } catch (e) {
+                log('连接失败: ' + e.message, 'error');
+            }
+        }
+        
+        function disconnect() {
+            if (ws) {
+                ws.send(JSON.stringify({ action: 'disconnect' }));
+                ws.close();
+            }
+            setConnected(false);
+            log('已断开连接');
+        }
+        
+        function sendAction(command) {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                log('未连接到机器人', 'error');
+                return;
+            }
+            
+            log(`发送命令: ${command}`);
+            ws.send(JSON.stringify({
+                action: 'execute',
+                command: command
+            }));
+        }
+        
+        // 页面加载完成
+        window.onload = function() {
+            log('页面已加载，请连接机器人');
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>四足机器人控制平台</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #0f0f23 0%, #1a1a3e 100%);
+            min-height: 100vh;
+            color: #fff;
+            padding: 20px;
+        }
+        .container { max-width: 1000px; margin: 0 auto; }
+        h1 { text-align: center; margin-bottom: 8px; font-size: 28px; }
+        .subtitle { text-align: center; color: #888; margin-bottom: 30px; }
+        
+        .robots-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 768px) { .robots-grid { grid-template-columns: 1fr; } }
+        
+        .robot-panel {
+            background: rgba(255,255,255,0.08);
+            border-radius: 16px;
+            padding: 24px;
+            border: 2px solid rgba(255,255,255,0.1);
+        }
+        .robot-panel.go2 { border-color: rgba(33,150,243,0.3); }
+        .robot-panel.cyberdog { border-color: rgba(255,152,0,0.3); }
+        .robot-panel.connected { border-color: rgba(76,175,80,0.5); }
+        
+        .robot-header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+        .robot-icon { font-size: 36px; }
+        .robot-title { font-size: 20px; font-weight: bold; }
+        .robot-brand { font-size: 13px; color: #888; }
+        
+        .connect-section { margin-bottom: 20px; }
+        .input-row { display: flex; gap: 8px; margin-bottom: 10px; }
+        input {
+            flex: 1; padding: 10px; border: none; border-radius: 8px;
+            background: rgba(255,255,255,0.1); color: #fff; font-size: 14px;
+        }
+        input::placeholder { color: rgba(255,255,255,0.4); }
+        input:focus { outline: 2px solid #4CAF50; }
+        .port-input { width: 70px; flex: none; }
+        
+        button {
+            padding: 10px 16px; border: none; border-radius: 8px;
+            font-size: 14px; cursor: pointer; transition: all 0.2s;
+        }
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+        .btn-connect { background: #4CAF50; color: #fff; }
+        .btn-disconnect { background: #f44336; color: #fff; }
+        
+        .status-bar {
+            padding: 10px; border-radius: 8px; text-align: center;
+            margin-bottom: 16px; font-size: 14px;
+        }
+        .status-bar.disconnected { background: rgba(244,67,54,0.2); }
+        .status-bar.connected { background: rgba(76,175,80,0.2); }
+        
+        .controls { display: none; }
+        .controls.active { display: block; }
+        .action-btn {
+            width: 100%; padding: 16px; margin-bottom: 10px;
+            background: rgba(255,255,255,0.1); color: #fff;
+            display: flex; align-items: center; gap: 12px;
+            border-radius: 10px;
+        }
+        .action-btn:hover { background: rgba(76,175,80,0.2); }
+        .action-btn .icon { font-size: 24px; }
+        .action-btn.danger { background: rgba(244,67,54,0.3); }
+        .action-btn.danger:hover { background: rgba(244,67,54,0.5); }
+        
+        .log-panel {
+            background: rgba(255,255,255,0.08);
+            border-radius: 16px; padding: 20px; margin-top: 20px;
+        }
+        .log-panel h3 { margin-bottom: 12px; font-size: 16px; }
+        #logArea {
+            background: #000; border-radius: 8px; padding: 12px;
+            height: 120px; overflow-y: auto;
+            font-family: monospace; font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 四足机器人控制平台</h1>
+        <p class="subtitle">Quadruped Robot Control Platform</p>
+        
+        <div class="robots-grid">
+            <!-- 宇树 Go2 -->
+            <div class="robot-panel go2" id="go2Panel">
+                <div class="robot-header">
+                    <span class="robot-icon">🐕</span>
+                    <div>
+                        <div class="robot-title">Unitree Go2</div>
+                        <div class="robot-brand">宇树科技</div>
+                    </div>
+                </div>
+                
+                <div class="connect-section">
+                    <div class="input-row">
+                        <input type="text" id="go2Ip" placeholder="机器人 IP" value="192.168.123.18">
+                        <input type="text" id="go2Port" class="port-input" placeholder="端口" value="8080">
+                    </div>
+                    <button class="btn-connect" id="go2ConnectBtn" onclick="go2Connect()">连接</button>
+                </div>
+                
+                <div class="status-bar disconnected" id="go2Status">未连接</div>
+                
+                <div class="controls" id="go2Controls">
+                    <button class="action-btn" onclick="go2Action('standUp')">
+                        <span class="icon">🦮</span><span>站立 Stand Up</span>
+                    </button>
+                    <button class="action-btn" onclick="go2Action('standDown')">
+                        <span class="icon">🐕</span><span>趴下 Stand Down</span>
+                    </button>
+                    <button class="action-btn" onclick="go2Action('recoveryStand')">
+                        <span class="icon">↩️</span><span>恢复站立 Recovery</span>
+                    </button>
+                    <button class="action-btn danger" onclick="go2Action('damp')">
+                        <span class="icon">🛑</span><span>阻尼模式 Damp</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 小米 CyberDog -->
+            <div class="robot-panel cyberdog" id="cyberdogPanel">
+                <div class="robot-header">
+                    <span class="robot-icon">🐺</span>
+                    <div>
+                        <div class="robot-title">CyberDog 2</div>
+                        <div class="robot-brand">小米科技</div>
+                    </div>
+                </div>
+                
+                <div class="connect-section">
+                    <div class="input-row">
+                        <input type="text" id="cyberdogIp" placeholder="机器人 IP" value="192.168.44.1">
+                        <input type="text" id="cyberdogPort" class="port-input" placeholder="端口" value="8080">
+                    </div>
+                    <button class="btn-connect" id="cyberdogConnectBtn" onclick="cyberdogConnect()">连接</button>
+                </div>
+                
+                <div class="status-bar disconnected" id="cyberdogStatus">未连接</div>
+                
+                <div class="controls" id="cyberdogControls">
+                    <button class="action-btn" onclick="cyberdogAction('stand')">
+                        <span class="icon">🦮</span><span>站立 Stand</span>
+                    </button>
+                    <button class="action-btn" onclick="cyberdogAction('getdown')">
+                        <span class="icon">🐕</span><span>趴下 Get Down</span>
+                    </button>
+                    <button class="action-btn danger" onclick="cyberdogAction('estop')">
+                        <span class="icon">🛑</span><span>紧急停止 E-Stop</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 日志 -->
+        <div class="log-panel">
+            <h3>📋 操作日志</h3>
+            <div id="logArea"></div>
+        </div>
+    </div>
+
+    <script>
+        // ========== 全局变量 ==========
+        let go2Ws = null;
+        let cyberdogWs = null;
+
+        // ========== 日志 ==========
+        function log(msg, type) {
+            type = type || 'info';
+            const area = document.getElementById('logArea');
+            const time = new Date().toLocaleTimeString();
+            const colors = { info: '#888', success: '#4CAF50', error: '#f44336' };
+            area.innerHTML += '<div style="color:' + colors[type] + '">[' + time + '] ' + msg + '</div>';
+            area.scrollTop = area.scrollHeight;
+        }
+
+        // ========== Go2 控制 ==========
+        function go2Connect() {
+            if (go2Ws && go2Ws.readyState === WebSocket.OPEN) {
+                go2Ws.send(JSON.stringify({ action: 'disconnect' }));
+                go2Ws.close();
+                go2SetDisconnected();
+                return;
+            }
+            
+            const ip = document.getElementById('go2Ip').value;
+            const port = document.getElementById('go2Port').value;
+            const url = 'ws://' + ip + ':' + port;
+            
+            log('[Go2] 正在连接 ' + url + '...');
+            
+            try {
+                go2Ws = new WebSocket(url);
+                
+                go2Ws.onopen = function() {
+                    log('[Go2] WebSocket 已连接', 'success');
+                    go2Ws.send(JSON.stringify({ action: 'connect' }));
+                };
+                
+                go2Ws.onmessage = function(e) {
+                    const data = JSON.parse(e.data);
+                    if (data.type === 'status' && data.data && data.data.connected) {
+                        go2SetConnected();
+                    } else if (data.type === 'response') {
+                        if (data.success) {
+                            log('[Go2] ' + data.action + ' 成功', 'success');
+                        } else {
+                            log('[Go2] ' + data.action + ' 失败: ' + data.error, 'error');
+                        }
+                    }
+                };
+                
+                go2Ws.onclose = function() {
+                    log('[Go2] 连接断开');
+                    go2SetDisconnected();
+                };
+                
+                go2Ws.onerror = function() {
+                    log('[Go2] 连接错误', 'error');
+                };
+            } catch(e) {
+                log('[Go2] 连接失败: ' + e.message, 'error');
+            }
+        }
+
+        function go2SetConnected() {
+            document.getElementById('go2Status').textContent = '● 已连接';
+            document.getElementById('go2Status').className = 'status-bar connected';
+            document.getElementById('go2ConnectBtn').textContent = '断开';
+            document.getElementById('go2ConnectBtn').className = 'btn-disconnect';
+            document.getElementById('go2Controls').className = 'controls active';
+            document.getElementById('go2Panel').classList.add('connected');
+        }
+
+        function go2SetDisconnected() {
+            document.getElementById('go2Status').textContent = '未连接';
+            document.getElementById('go2Status').className = 'status-bar disconnected';
+            document.getElementById('go2ConnectBtn').textContent = '连接';
+            document.getElementById('go2ConnectBtn').className = 'btn-connect';
+            document.getElementById('go2Controls').className = 'controls';
+            document.getElementById('go2Panel').classList.remove('connected');
+            go2Ws = null;
+        }
+
+        function go2Action(action) {
+            if (!go2Ws || go2Ws.readyState !== WebSocket.OPEN) {
+                log('[Go2] 未连接', 'error');
+                return;
+            }
+            log('[Go2] 发送命令: ' + action);
+            go2Ws.send(JSON.stringify({ action: action }));
+        }
+
+
+        // ========== CyberDog 控制 ==========
+        function cyberdogConnect() {
+            if (cyberdogWs && cyberdogWs.readyState === WebSocket.OPEN) {
+                cyberdogWs.send(JSON.stringify({ action: 'disconnect' }));
+                cyberdogWs.close();
+                cyberdogSetDisconnected();
+                return;
+            }
+            
+            const ip = document.getElementById('cyberdogIp').value;
+            const port = document.getElementById('cyberdogPort').value;
+            const url = 'ws://' + ip + ':' + port;
+            
+            log('[CyberDog] 正在连接 ' + url + '...');
+            
+            try {
+                cyberdogWs = new WebSocket(url);
+                
+                cyberdogWs.onopen = function() {
+                    log('[CyberDog] WebSocket 已连接', 'success');
+                    cyberdogWs.send(JSON.stringify({ action: 'connect' }));
+                };
+                
+                cyberdogWs.onmessage = function(e) {
+                    const data = JSON.parse(e.data);
+                    if (data.success && data.message && data.message.indexOf('已连接') >= 0) {
+                        cyberdogSetConnected();
+                        log('[CyberDog] 机器人已连接', 'success');
+                    } else if (data.success !== undefined) {
+                        if (data.success) {
+                            log('[CyberDog] ' + (data.message || '操作成功'), 'success');
+                        } else {
+                            log('[CyberDog] 失败: ' + (data.error || '未知错误'), 'error');
+                        }
+                    }
+                };
+                
+                cyberdogWs.onclose = function() {
+                    log('[CyberDog] 连接断开');
+                    cyberdogSetDisconnected();
+                };
+                
+                cyberdogWs.onerror = function() {
+                    log('[CyberDog] 连接错误', 'error');
+                };
+            } catch(e) {
+                log('[CyberDog] 连接失败: ' + e.message, 'error');
+            }
+        }
+
+        function cyberdogSetConnected() {
+            document.getElementById('cyberdogStatus').textContent = '● 已连接';
+            document.getElementById('cyberdogStatus').className = 'status-bar connected';
+            document.getElementById('cyberdogConnectBtn').textContent = '断开';
+            document.getElementById('cyberdogConnectBtn').className = 'btn-disconnect';
+            document.getElementById('cyberdogControls').className = 'controls active';
+            document.getElementById('cyberdogPanel').classList.add('connected');
+        }
+
+        function cyberdogSetDisconnected() {
+            document.getElementById('cyberdogStatus').textContent = '未连接';
+            document.getElementById('cyberdogStatus').className = 'status-bar disconnected';
+            document.getElementById('cyberdogConnectBtn').textContent = '连接';
+            document.getElementById('cyberdogConnectBtn').className = 'btn-connect';
+            document.getElementById('cyberdogControls').className = 'controls';
+            document.getElementById('cyberdogPanel').classList.remove('connected');
+            cyberdogWs = null;
+        }
+
+        function cyberdogAction(command) {
+            if (!cyberdogWs || cyberdogWs.readyState !== WebSocket.OPEN) {
+                log('[CyberDog] 未连接', 'error');
+                return;
+            }
+            log('[CyberDog] 发送命令: ' + command);
+            cyberdogWs.send(JSON.stringify({ action: 'execute', command: command }));
+        }
+
+        // ========== 初始化 ==========
+        window.onload = function() {
+            log('页面已加载，请分别连接机器人');
+            log('Go2 后端需运行在 192.168.123.18');
+            log('CyberDog 后端需运行在 192.168.44.1');
+        };
+    </script>
+</body>
+</html>

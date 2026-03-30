@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>四足机器人编排器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            color: #fff;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        header {
+            text-align: center;
+            padding: 30px 0;
+        }
+        header h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+        header p {
+            color: #888;
+        }
+        
+        /* 机器人选择区域 */
+        .robot-selector {
+            background: rgba(255,255,255,0.05);
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 20px;
+        }
+        .robot-selector h2 {
+            font-size: 18px;
+            margin-bottom: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .robot-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 16px;
+        }
+        .robot-card {
+            background: rgba(255,255,255,0.08);
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            border: 2px solid transparent;
+        }
+        .robot-card:hover {
+            background: rgba(255,255,255,0.12);
+            transform: translateY(-2px);
+        }
+        .robot-card.selected {
+            border-color: #4CAF50;
+            background: rgba(76, 175, 80, 0.2);
+        }
+        .robot-card .icon {
+            font-size: 48px;
+            margin-bottom: 10px;
+        }
+        .robot-card .name {
+            font-weight: 600;
+        }
+        .robot-card.add-new {
+            border: 2px dashed rgba(255,255,255,0.3);
+            background: transparent;
+        }
+        .robot-card.add-new:hover {
+            border-color: #4CAF50;
+        }
+</style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🐕 四足机器人编排器</h1>
+            <p>一个平台，控制多种机器人</p>
+        </header>
+
+        <!-- 机器人选择 -->
+        <div class="robot-selector">
+            <h2>
+                <span>选择机器人</span>
+                <span id="connectionStatus" style="font-size:14px;color:#888;">未连接</span>
+            </h2>
+            <div class="robot-grid" id="robotGrid">
+                <!-- 动态生成 -->
+            </div>
+        </div>
+
+        <!-- 连接配置 -->
+        <div class="config-panel" id="configPanel" style="display:none;">
+            <div style="background:rgba(255,255,255,0.05);border-radius:16px;padding:24px;margin-bottom:20px;">
+                <h2 style="font-size:18px;margin-bottom:16px;" id="configTitle">连接配置</h2>
+                <div id="configForm"></div>
+                <div style="margin-top:20px;display:flex;gap:10px;">
+                    <button onclick="connectRobot()" id="connectBtn" style="flex:1;padding:12px;background:#4CAF50;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:16px;">连接</button>
+                    <button onclick="disconnectRobot()" id="disconnectBtn" style="flex:1;padding:12px;background:#f44336;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:16px;display:none;">断开</button>
+                </div>
+            </div>
+        </div>
+</body>
+</html>
+
+        <!-- 控制面板 -->
+        <div class="control-panel" id="controlPanel" style="display:none;">
+            <div style="background:rgba(255,255,255,0.05);border-radius:16px;padding:24px;">
+                <h2 style="font-size:18px;margin-bottom:16px;">控制面板</h2>
+                <div id="actionButtons" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:12px;">
+                    <!-- 动态生成动作按钮 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 添加适配器弹窗 -->
+        <div id="adapterModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.8);z-index:1000;justify-content:center;align-items:center;">
+            <div style="background:#1a1a2e;border-radius:16px;padding:32px;max-width:500px;width:90%;">
+                <h2 style="margin-bottom:20px;">📦 添加新机器人</h2>
+                
+                <div id="uploadArea" style="border:2px dashed rgba(255,255,255,0.3);border-radius:12px;padding:40px;text-align:center;cursor:pointer;transition:all 0.3s;" 
+                     ondragover="handleDragOver(event)" ondrop="handleDrop(event)" onclick="document.getElementById('fileInput').click()">
+                    <div style="font-size:48px;margin-bottom:16px;">📁</div>
+                    <p>点击选择或拖放适配器文件</p>
+                    <p style="color:#888;font-size:14px;margin-top:8px;">支持 .zip 格式</p>
+                    <input type="file" id="fileInput" accept=".zip" style="display:none;" onchange="handleFileSelect(event)">
+                </div>
+
+                <div id="installProgress" style="display:none;margin-top:20px;">
+                    <div id="progressText" style="margin-bottom:10px;">正在安装...</div>
+                    <div style="background:rgba(255,255,255,0.1);border-radius:8px;height:8px;overflow:hidden;">
+                        <div id="progressBar" style="background:#4CAF50;height:100%;width:0%;transition:width 0.3s;"></div>
+                    </div>
+                </div>
+
+                <div style="margin-top:24px;display:flex;gap:12px;">
+                    <button onclick="closeAdapterModal()" style="flex:1;padding:12px;background:rgba(255,255,255,0.1);color:#fff;border:none;border-radius:8px;cursor:pointer;">取消</button>
+                    <button id="installBtn" onclick="installAdapter()" style="flex:1;padding:12px;background:#4CAF50;color:#fff;border:none;border-radius:8px;cursor:pointer;display:none;">安装</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 日志区域 -->
+        <div style="background:rgba(255,255,255,0.05);border-radius:16px;padding:24px;margin-top:20px;">
+            <h2 style="font-size:18px;margin-bottom:16px;">📋 操作日志</h2>
+            <div id="logArea" style="background:#000;border-radius:8px;padding:16px;height:150px;overflow-y:auto;font-family:monospace;font-size:13px;"></div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 全局状态 ====================
+        let ws = null;
+        let selectedRobot = null;
+        let isConnected = false;
+        let pendingAdapterFile = null;
+
+        // 已安装的机器人适配器（从后端获取）
+        let installedRobots = [
+            {
+                id: "unitree_go2",
+                name: "Unitree Go2",
+                icon: "🐕",
+                description: "宇树科技 Go2 四足机器人",
+                configSchema: {
+                    network_interface: { type: "string", title: "网络接口", default: "", placeholder: "可选，如 eth0" }
+                },
+                actions: [
+                    { id: "StandUp", name: "站立", icon: "🦮" },
+                    { id: "StandDown", name: "趴下", icon: "🐕" },
+                    { id: "Sit", name: "坐下", icon: "🐩" },
+                    { id: "BalanceStand", name: "平衡站立", icon: "⚖️" },
+                    { id: "RecoveryStand", name: "恢复站立", icon: "🔄" },
+                    { id: "Damp", name: "阻尼模式", icon: "🛑" }
+                ]
+            }
+        ];
+
+        // ==================== 初始化 ====================
+        window.onload = function() {
+            renderRobotGrid();
+            log("系统就绪，请选择机器人类型");
+        };
+
+        // ==================== 渲染机器人列表 ====================
+        function renderRobotGrid() {
+            const grid = document.getElementById('robotGrid');
+            grid.innerHTML = '';
+
+            // 渲染已安装的机器人
+            installedRobots.forEach(robot => {
+                const card = document.createElement('div');
+                card.className = 'robot-card' + (selectedRobot?.id === robot.id ? ' selected' : '');
+                card.innerHTML = `
+                    <div class="icon">${robot.icon}</div>
+                    <div class="name">${robot.name}</div>
+                `;
+                card.onclick = () => selectRobot(robot);
+                grid.appendChild(card);
+            });
+
+            // 添加"添加新机器人"卡片
+            const addCard = document.createElement('div');
+            addCard.className = 'robot-card add-new';
+            addCard.innerHTML = `
+                <div class="icon">➕</div>
+                <div class="name">添加机器人</div>
+            `;
+            addCard.onclick = openAdapterModal;
+            grid.appendChild(addCard);
+        }
+
+        // ==================== 选择机器人 ====================
+        function selectRobot(robot) {
+            selectedRobot = robot;
+            renderRobotGrid();
+            showConfigPanel(robot);
+            log(`已选择: ${robot.name}`);
+        }
+
+        // ==================== 显示配置面板 ====================
+        function showConfigPanel(robot) {
+            document.getElementById('configPanel').style.display = 'block';
+            document.getElementById('configTitle').textContent = `${robot.name} 连接配置`;
+            
+            const form = document.getElementById('configForm');
+            form.innerHTML = '';
+
+            // 根据 configSchema 动态生成表单
+            for (const [key, config] of Object.entries(robot.configSchema)) {
+                const div = document.createElement('div');
+                div.style.marginBottom = '16px';
+                div.innerHTML = `
+                    <label style="display:block;margin-bottom:8px;color:#ccc;">${config.title}</label>
+                    <input type="text" id="config_${key}" 
+                           value="${config.default || ''}" 
+                           placeholder="${config.placeholder || ''}"
+                           style="width:100%;padding:12px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:8px;color:#fff;font-size:14px;">
+                `;
+                form.appendChild(div);
+            }
+        }
+
+        // ==================== WebSocket 连接 ====================
+        function connectRobot() {
+            if (!selectedRobot) {
+                log("请先选择机器人类型", "error");
+                return;
+            }
+
+            // 收集配置
+            const config = {};
+            for (const key of Object.keys(selectedRobot.configSchema)) {
+                config[key] = document.getElementById(`config_${key}`).value;
+            }
+
+            log(`正在连接 ${selectedRobot.name}...`);
+
+            // 连接 WebSocket（这里假设后端地址）
+            const wsUrl = `ws://${window.location.hostname}:8080/ws`;
+            
+            try {
+                ws = new WebSocket(wsUrl);
+
+                ws.onopen = function() {
+                    log("WebSocket 已连接", "success");
+                    // 发送连接请求
+                    ws.send(JSON.stringify({
+                        action: "connect",
+                        robot_type: selectedRobot.id,
+                        config: config
+                    }));
+                };
+
+                ws.onmessage = function(event) {
+                    const data = JSON.parse(event.data);
+                    handleMessage(data);
+                };
+
+                ws.onerror = function(error) {
+                    log("WebSocket 错误: " + error, "error");
+                };
+
+                ws.onclose = function() {
+                    log("WebSocket 已断开");
+                    setDisconnected();
+                };
+            } catch (e) {
+                log("连接失败: " + e.message, "error");
+            }
+        }
+
+        function disconnectRobot() {
+            if (ws) {
+                ws.send(JSON.stringify({ action: "disconnect" }));
+                ws.close();
+            }
+            setDisconnected();
+            log("已断开连接");
+        }
+
+        function handleMessage(data) {
+            if (data.success !== undefined) {
+                if (data.success) {
+                    if (data.message?.includes("连接")) {
+                        setConnected();
+                        log(data.message || "操作成功", "success");
+                    } else {
+                        log(data.message || "操作成功", "success");
+                    }
+                } else {
+                    log(data.error || data.message || "操作失败", "error");
+                }
+            }
+        }
+
+        function setConnected() {
+            isConnected = true;
+            document.getElementById('connectionStatus').textContent = '● 已连接';
+            document.getElementById('connectionStatus').style.color = '#4CAF50';
+            document.getElementById('connectBtn').style.display = 'none';
+            document.getElementById('disconnectBtn').style.display = 'block';
+            document.getElementById('controlPanel').style.display = 'block';
+            renderActionButtons();
+        }
+
+        function setDisconnected() {
+            isConnected = false;
+            document.getElementById('connectionStatus').textContent = '未连接';
+            document.getElementById('connectionStatus').style.color = '#888';
+            document.getElementById('connectBtn').style.display = 'block';
+            document.getElementById('disconnectBtn').style.display = 'none';
+            document.getElementById('controlPanel').style.display = 'none';
+        }
+
+        // ==================== 动作按钮 ====================
+        function renderActionButtons() {
+            const container = document.getElementById('actionButtons');
+            container.innerHTML = '';
+
+            if (!selectedRobot) return;
+
+            selectedRobot.actions.forEach(action => {
+                const btn = document.createElement('button');
+                btn.style.cssText = 'padding:16px;background:rgba(255,255,255,0.1);border:none;border-radius:12px;color:#fff;cursor:pointer;transition:all 0.3s;';
+                btn.innerHTML = `
+                    <div style="font-size:32px;margin-bottom:8px;">${action.icon}</div>
+                    <div>${action.name}</div>
+                `;
+                btn.onmouseover = () => btn.style.background = 'rgba(76,175,80,0.3)';
+                btn.onmouseout = () => btn.style.background = 'rgba(255,255,255,0.1)';
+                btn.onclick = () => executeAction(action.id);
+                container.appendChild(btn);
+            });
+        }
+
+        function executeAction(actionId) {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                log("未连接到机器人", "error");
+                return;
+            }
+
+            log(`执行动作: ${actionId}`);
+            ws.send(JSON.stringify({
+                action: "execute",
+                command: actionId
+            }));
+        }
+
+        // ==================== 适配器安装 ====================
+        function openAdapterModal() {
+            document.getElementById('adapterModal').style.display = 'flex';
+            document.getElementById('installProgress').style.display = 'none';
+            document.getElementById('installBtn').style.display = 'none';
+            document.getElementById('uploadArea').style.display = 'block';
+            pendingAdapterFile = null;
+        }
+
+        function closeAdapterModal() {
+            document.getElementById('adapterModal').style.display = 'none';
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            e.currentTarget.style.borderColor = '#4CAF50';
+            e.currentTarget.style.background = 'rgba(76,175,80,0.1)';
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            e.currentTarget.style.borderColor = 'rgba(255,255,255,0.3)';
+            e.currentTarget.style.background = 'transparent';
+            
+            const file = e.dataTransfer.files[0];
+            if (file) processAdapterFile(file);
+        }
+
+        function handleFileSelect(e) {
+            const file = e.target.files[0];
+            if (file) processAdapterFile(file);
+        }
+
+        function processAdapterFile(file) {
+            if (!file.name.endsWith('.zip')) {
+                log("请选择 .zip 格式的适配器文件", "error");
+                return;
+            }
+
+            pendingAdapterFile = file;
+            log(`已选择文件: ${file.name}`);
+
+            // 更新 UI
+            document.getElementById('uploadArea').innerHTML = `
+                <div style="font-size:48px;margin-bottom:16px;">📦</div>
+                <p style="font-weight:600;">${file.name}</p>
+                <p style="color:#888;font-size:14px;margin-top:8px;">${(file.size / 1024).toFixed(1)} KB</p>
+            `;
+            document.getElementById('installBtn').style.display = 'block';
+        }
+
+        function installAdapter() {
+            if (!pendingAdapterFile) return;
+
+            document.getElementById('uploadArea').style.display = 'none';
+            document.getElementById('installBtn').style.display = 'none';
+            document.getElementById('installProgress').style.display = 'block';
+
+            // 模拟安装过程（实际应该上传到后端处理）
+            simulateInstall();
+        }
+
+        function simulateInstall() {
+            const steps = [
+                { text: "解压文件...", progress: 20 },
+                { text: "验证适配器...", progress: 40 },
+                { text: "安装依赖...", progress: 70 },
+                { text: "注册适配器...", progress: 90 },
+                { text: "安装完成！", progress: 100 }
+            ];
+
+            let i = 0;
+            const interval = setInterval(() => {
+                if (i < steps.length) {
+                    document.getElementById('progressText').textContent = steps[i].text;
+                    document.getElementById('progressBar').style.width = steps[i].progress + '%';
+                    log(steps[i].text);
+                    i++;
+                } else {
+                    clearInterval(interval);
+                    onInstallComplete();
+                }
+            }, 800);
+        }
+
+        function onInstallComplete() {
+            // 模拟添加小米 CyberDog（实际应从后端获取）
+            const newRobot = {
+                id: "xiaomi_cyberdog",
+                name: "Xiaomi CyberDog",
+                icon: "🤖",
+                description: "小米铁蛋机器狗",
+                configSchema: {
+                    robot_ip: { type: "string", title: "机器人 IP", default: "192.168.55.1", placeholder: "CyberDog IP 地址" },
+                    port: { type: "string", title: "端口", default: "8080", placeholder: "通信端口" }
+                },
+                actions: [
+                    { id: "stand", name: "站立", icon: "🦮" },
+                    { id: "sit", name: "坐下", icon: "🐩" },
+                    { id: "shake_hand", name: "握手", icon: "🤝" },
+                    { id: "dance", name: "跳舞", icon: "💃" },
+                    { id: "turn_around", name: "转圈", icon: "🔄" }
+                ]
+            };
+
+            // 检查是否已存在
+            if (!installedRobots.find(r => r.id === newRobot.id)) {
+                installedRobots.push(newRobot);
+            }
+
+            log("✅ 适配器安装成功: " + newRobot.name, "success");
+            
+            setTimeout(() => {
+                closeAdapterModal();
+                renderRobotGrid();
+            }, 1000);
+        }
+
+        // ==================== 日志 ====================
+        function log(message, type = "info") {
+            const logArea = document.getElementById('logArea');
+            const time = new Date().toLocaleTimeString();
+            const colors = { info: "#888", success: "#4CAF50", error: "#f44336" };
+            logArea.innerHTML += `<div style="color:${colors[type]}">[${time}] ${message}</div>`;
+            logArea.scrollTop = logArea.scrollHeight;
+        }
+    </script>
+</body>
+</html>
